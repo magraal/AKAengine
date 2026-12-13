@@ -21,50 +21,15 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          accept-android-sdk-licenses: true
-
-      - name: Install NDK 26.1.10909125
         run: |
-          # Install NDK manually
-          sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
-          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.1.10909125" >> $GITHUB_ENV
-          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.1.10909125" >> $GITHUB_ENV
-          ls "$ANDROID_SDK_ROOT/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
-
-      - name: Set up Gradle (use runner's pre-installed)
-        run: |
-          # Use the Gradle version pre-installed on the runner
-          gradle --version
-
-      - name: Download SDL2 (Android)
-        run: |
-          mkdir -p android/app/src/main/cpp/SDL2
-          curl -L -o /tmp/SDL2.zip https://github.com/libsdl-org/SDL/releases/download/release-2.30.0/SDL2-2.30.0.zip
-          unzip -q /tmp/SDL2.zip -d /tmp/SDL2
-          SDL_SRC=$(find /tmp/SDL2 -name "CMakeLists.txt" -path "*SDL2*" | head -1)
-          SDL_SRC=$(dirname "$SDL_SRC")
-          if [ -n "$SDL_SRC" ] && [ -f "$SDL_SRC/CMakeLists.txt" ]; then
-            # Copy SDL2 source for CMake build (includes include/ and src/)
-            cp -r "$SDL_SRC"/* android/app/src/main/cpp/SDL2/
-            echo "Copied SDL2 source to cpp/SDL2/"
-          else
-            echo "WARNING: SDL2 CMakeLists.txt not found"
-            find /tmp/SDL2 -maxdepth 3 -type f -name "CMakeLists.txt" | head -5
-          fi
-          # Copy all SDL2 Java files into our app's source tree (SDLActivity depends on
-          # SDLSurface, SDLGenericMotionListener_API12, HIDDeviceManager, etc.)
-          SDL_JAVA_DIR=$(find /tmp/SDL2 -type d -path "*android-project/app/src/main/java/org/libsdl/app" | head -1)
-          if [ -n "$SDL_JAVA_DIR" ]; then
-            mkdir -p android/app/src/main/java/org/libsdl/app
-            cp "$SDL_JAVA_DIR"/*.java android/app/src/main/java/org/libsdl/app/
-            echo "Copied SDL Java files from $SDL_JAVA_DIR"
-            ls android/app/src/main/java/org/libsdl/app/
-          else
-            echo "WARNING: SDL Java dir not found"
-            find /tmp/SDL2 -name "SDLActivity.java" | head -3
-          fi
+          # Use the pre-installed Android SDK on the runner
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
+          # Accept licenses
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+          # Install NDK and CMake
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "platforms;android-34" "build-tools;34.0.0"
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
       - name: Set up Gradle (use runner's pre-installed)
         run: |
@@ -107,6 +72,30 @@ jobs:
             echo "Using repo-provided StreamingAssets.zip"
           fi
           ls -lh android/app/src/main/assets/
+
+      - name: Download SDL2 (Android)
+        run: |
+          mkdir -p android/app/src/main/cpp/SDL2
+          curl -L -o /tmp/SDL2.zip https://github.com/libsdl-org/SDL/releases/download/release-2.30.0/SDL2-2.30.0.zip
+          unzip -q /tmp/SDL2.zip -d /tmp/SDL2
+          SDL_SRC=$(find /tmp/SDL2 -name "CMakeLists.txt" -path "*SDL2*" | head -1)
+          SDL_SRC=$(dirname "$SDL_SRC")
+          if [ -n "$SDL_SRC" ] && [ -f "$SDL_SRC/CMakeLists.txt" ]; then
+            cp -r "$SDL_SRC"/* android/app/src/main/cpp/SDL2/
+            echo "Copied SDL2 source to cpp/SDL2/"
+          else
+            echo "WARNING: SDL2 CMakeLists.txt not found"
+            find /tmp/SDL2 -maxdepth 3 -type f -name "CMakeLists.txt" | head -5
+          fi
+          SDL_JAVA_DIR=$(find /tmp/SDL2 -type d -path "*android-project/app/src/main/java/org/libsdl/app" | head -1)
+          if [ -n "$SDL_JAVA_DIR" ]; then
+            mkdir -p android/app/src/main/java/org/libsdl/app
+            cp "$SDL_JAVA_DIR"/*.java android/app/src/main/java/org/libsdl/app/
+            echo "Copied SDL Java files from $SDL_JAVA_DIR"
+          else
+            echo "WARNING: SDL Java dir not found"
+            find /tmp/SDL2 -name "SDLActivity.java" | head -3
+          fi
 
       - name: Download SDL2_mixer (Android)
         run: |
