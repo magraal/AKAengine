@@ -23,10 +23,15 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          api-level: 34
-          ndk-version: 26.1.10909125
-          packages: platform-tools platforms;android-34 build-tools;34.0.0
           accept-android-sdk-licenses: true
+
+      - name: Install NDK 26.1.10909125
+        run: |
+          # Install NDK manually
+          sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.1.10909125" >> $GITHUB_ENV
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.1.10909125" >> $GITHUB_ENV
+          ls "$ANDROID_SDK_ROOT/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
 
       - name: Set up Gradle (use runner's pre-installed)
         run: |
