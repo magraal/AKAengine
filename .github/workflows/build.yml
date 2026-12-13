@@ -27,8 +27,15 @@ jobs:
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
           # Accept licenses
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-          # Install NDK and CMake
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "platforms;android-34" "build-tools;34.0.0"
+          # Verify NDK is available
+          ls $ANDROID_HOME/ndk/ 2>/dev/null || echo "No NDK installed"
+          # Set NDK path
+          NDK_PATH=$(ls -d $ANDROID_HOME/ndk/*/ 2>/dev/null | head -1)
+          if [ -n "$NDK_PATH" ]; then
+            echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
+            echo "NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
+            echo "Using NDK: $NDK_PATH"
+          fi
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
       - name: Set up Gradle (use runner's pre-installed)
