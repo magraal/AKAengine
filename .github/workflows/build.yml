@@ -20,11 +20,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 8.2.2
+      - name: Set up Gradle (use runner's pre-installed)
         run: |
-          curl -L -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.2.2-bin.zip
-          sudo unzip -q /tmp/gradle.zip -d /opt
-          echo "/opt/gradle-8.2.2/bin" >> "$GITHUB_PATH"
+          # Use the Gradle version pre-installed on the runner
+          # Ubuntu runners typically have Gradle available
+          gradle --version || {
+            echo "Gradle not found, installing via SDKMAN..."
+            curl -s "https://get.sdkman.io" | bash
+            source "$HOME/.sdkman/bin/sdkman-init.sh"
+            sdk install gradle 8.2.2
+          }
           gradle --version
 
       - name: Install Android SDK packages
