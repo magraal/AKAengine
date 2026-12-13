@@ -1,6 +1,7 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_main.h>
 #include <SDL2/SDL_mixer.h>
+#include <SDL2/SDL_image.h>
 #include <android/log.h>
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
@@ -16,6 +17,7 @@
 #include "steam_stub.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "GraalEra", __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, "GraalEra", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "GraalEra", __VA_ARGS__)
 
 // Global asset base path (internal storage where StreamingAssets.zip is
@@ -23,6 +25,10 @@
 static std::string gAssetBase;
 static SDL_Window* gWindow = nullptr;
 static SDL_Renderer* gRenderer = nullptr;
+static SDL_Texture* gSplashTex = nullptr;
+static Mix_Chunk* gTestSound = nullptr;
+static SDL_Point gTouchPos = {0, 0};
+static bool gTouchDown = false;
 
 // Asset VFS: simple path resolver for the extracted StreamingAssets structure
 static std::string ResolveAssetPath(const char* subpath) {
@@ -84,6 +90,49 @@ static void* LoadFontAsset(const char* fontPath, size_t* outSize) {
 static SDL_RWops* OpenAssetRW(const char* assetPath, const char* mode) {
     std::string fullPath = ResolveAssetPath(assetPath);
     return SDL_RWFromFile(fullPath.c_str(), mode);
+}
+
+// --- Asset VFS loaders (notes.md §4) ---
+// Image (PNG/JPG/GIF/BMP/TGA via SDL_image) -> texture for the renderer.
+static SDL_Texture* LoadTextureAsset(const char* assetPath) {
+    if (!gRenderer) return nullptr;
+    SDL_RWops* rw = OpenAssetRW(assetPath, "rb");
+    if (!rw) { LOGW("texture open failed: %s (%s)", assetPath, SDL_GetError()); return nullptr; }
+    SDL_Surface* surf = IMG_Load_RW(rw, 1); // freesrc=1 closes rw
+    if (!surf) { LOGW("texture decode failed: %s (%s)", assetPath, IMG_GetError()); return nullptr; }
+    SDL_Texture* tex = SDL_CreateTextureFromSurface(gRenderer, surf);
+    SDL_FreeSurface(surf);
+    if (tex) LOGI("texture loaded: %s", assetPath);
+    return tex;
+}
+
+// Short sound effect (WAV) from assets.
+static Mix_Chunk* LoadSoundAsset(const char* assetPath) {
+    SDL_RWops* rw = OpenAssetRW(assetPath, "rb");
+    if (!rw) { LOGW("sound open failed: %s (%s)", assetPath, SDL_GetError()); return nullptr; }
+    Mix_Chunk* chunk = Mix_LoadWAV_RW(rw, 1); // freesrc=1 closes rw
+    if (!chunk) LOGW("sound decode failed: %s (%s)", assetPath, Mix_GetError());
+    else LOGI("sound loaded: %s", assetPath);
+    return chunk;
+}
+
+// Streaming music (MP3/OGG) from assets. Path-based (Mix_LoadMUS streams
+// from disk), so it uses the resolved extracted-file path.
+static Mix_Music* LoadMusicAsset(const char* assetPath) {
+    std::string fullPath = ResolveAssetPath(assetPath);
+    Mix_Music* mus = Mix_LoadMUS(fullPath.c_str());
+    if (!mus) LOGW("music load failed: %s (%s)", fullPath.c_str(), Mix_GetError());
+    else LOGI("music loaded: %s", fullPath.c_str());
+    return mus;
+}
+
+// Convert a finger event (normalized 0..1) to logical (640x480) coords.
+static void FingerToLogical(const SDL_TouchFingerEvent& f, int* outX, int* outY) {
+    int ow = 640, oh = 480;
+    SDL_GetRendererOutputSize(gRenderer, &ow, &oh);
+    float lx = 0, ly = 0;
+    SDL_RenderScreenToLogical(gRenderer, f.x * (float)ow, f.y * (float)oh, &lx, &ly);
+    *outX = (int)lx; *outY = (int)ly;
 }
 
 // Initialize SDL window with proper display bounds
@@ -180,8 +229,33 @@ extern "C" int main(int argc, char** argv) {
         LOGI("SDL2 audio loaded (driver: %s)", SDL_GetCurrentAudioDriver());
     }
 
+    // Image decoding for LoadTextureAsset (PNG/JPG/...)
+    if ((IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG | IMG_INIT_GIF) & (IMG_INIT_PNG | IMG_INIT_JPG)) == 0) {
+        LOGE("IMG_Init failed: %s", IMG_GetError());
+    }
+
     // Load game controller database
     LoadGameControllerDB();
+
+    // Asset VFS smoke loads (font bytes / splash texture / sound / music).
+    // Font rendering via FreeType is a later stage; here we verify the
+    // VFS resolves and reads the file.
+    {
+        size_t fontSize = 0;
+        void* fontData = LoadFontAsset("fonts/dosis_medium.ttf", &fontSize);
+        if (fontData) {
+            LOGI("font asset loaded: fonts/dosis_medium.ttf (%zu bytes) - FreeType render TODO", fontSize);
+            free(fontData);
+        } else {
+            LOGW("font asset not loaded: fonts/dosis_medium.ttf");
+        }
+    }
+    gSplashTex = LoadTextureAsset("Default-Landscape.png");
+    gTestSound = LoadSoundAsset("sounds/ak47_fire.wav");
+    {
+        Mix_Music* mus = LoadMusicAsset("levels/music/era_rain.mp3");
+        if (mus) Mix_FreeMusic(mus); // decode-only smoke test; playback wired later
+    }
 
     // Steam stub: report success so the startup gate does not abort.
     if (!SteamAPI_Init()) {
@@ -212,9 +286,21 @@ extern "C" int main(int argc, char** argv) {
                     // Handle window resize if needed
                 }
             }
-            // Handle touch input as mouse for compatibility
+            // Basic touch input: finger -> logical coords, tap plays test sound.
             if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) {
-                // Touch events are automatically converted to mouse events by SDL on Android
+                FingerToLogical(e.tfinger, &gTouchPos.x, &gTouchPos.y);
+                gTouchDown = (e.type != SDL_FINGERUP);
+                if (e.type == SDL_FINGERDOWN) {
+                    LOGI("touch down logical (%d,%d)", gTouchPos.x, gTouchPos.y);
+                    if (gTestSound) Mix_PlayChannel(-1, gTestSound, 0);
+                }
+            }
+            if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
+                float lx = 0, ly = 0;
+                SDL_RenderScreenToLogical(gRenderer, (float)e.button.x, (float)e.button.y, &lx, &ly);
+                gTouchPos.x = (int)lx; gTouchPos.y = (int)ly;
+                gTouchDown = (e.type == SDL_MOUSEBUTTONDOWN);
+                if (gTouchDown && gTestSound) Mix_PlayChannel(-1, gTestSound, 0);
             }
             // Handle game controller events
             if (e.type == SDL_CONTROLLERDEVICEADDED) {
@@ -232,11 +318,18 @@ extern "C" int main(int argc, char** argv) {
             }
         }
         
-        // Render frame (placeholder - replace with actual game rendering)
+        // Render the splash texture if loaded, else a clear colour.
         if (gRenderer) {
             SDL_SetRenderDrawColor(gRenderer, 0, 0, 0, 255);
             SDL_RenderClear(gRenderer);
-            // Game rendering would go here
+            if (gSplashTex) {
+                SDL_RenderCopy(gRenderer, gSplashTex, nullptr, nullptr);
+            }
+            if (gTouchDown) {
+                SDL_SetRenderDrawColor(gRenderer, 255, 255, 255, 255);
+                SDL_Rect r{gTouchPos.x - 8, gTouchPos.y - 8, 16, 16};
+                SDL_RenderFillRect(gRenderer, &r);
+            }
             SDL_RenderPresent(gRenderer);
         }
         
@@ -247,6 +340,9 @@ extern "C" int main(int argc, char** argv) {
         }
     }
 
+    if (gSplashTex) { SDL_DestroyTexture(gSplashTex); gSplashTex = nullptr; }
+    if (gTestSound) { Mix_FreeChunk(gTestSound); gTestSound = nullptr; }
+    IMG_Quit();
     SteamAPI_Shutdown();
     Mix_CloseAudio();
     Mix_Quit();

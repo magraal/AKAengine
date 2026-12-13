@@ -20,45 +20,77 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2.2'
 
-      - name: Install NDK and CMake
+      - name: Install Android SDK packages
         run: |
-          sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "build-tools;34.0.0"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
       - name: Generate Gradle Wrapper
         working-directory: android
+        run: gradle wrapper --gradle-version 8.2.2
+
+      - name: Prepare StreamingAssets.zip
         run: |
-          gradle wrapper --gradle-version 8.2.2
+          ASSET_ZIP=android/app/src/main/assets/StreamingAssets.zip
+          if [ ! -f "$ASSET_ZIP" ]; then
+            echo "Real StreamingAssets.zip not in repo (git-ignored); generating small placeholder zip for CI packaging test."
+            mkdir -p android/app/src/main/assets
+            python3 - <<'PYEOF'
+          import zipfile, wave, struct
+          zpath = "android/app/src/main/assets/StreamingAssets.zip"
+          png_1x1 = bytes.fromhex(
+              "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+              "1f15c4890000000a49444154789c63f8ffff3f000005fe02fe48"
+              "0a9c1e400000000049454e44ae426082")
+          # offline/ prefix mirrors the shipped zip layout; MainActivity strips it.
+          with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as z:
+              z.writestr("offline/Default-Landscape.png", png_1x1)
+              z.writestr("offline/gamecontrollerdb.txt",
+                         "030000005e04000000000000ff800000a1000000000000000000000000000000platform:Android,XInput Controller,a:b0,b:b1,x:b2,y:b3,back:b6,start:b7,leftx:a0,lefty:a1,\n")
+              z.writestr("offline/fonts/dosis_medium.ttf", b"placeholder-font-bytes")
+              # 0.25s silent WAV so the sound-loading path can be exercised.
+              import io
+              buf = io.BytesIO()
+              with wave.open(buf, "wb") as w:
+                  w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+                  w.writeframes(struct.pack("<2205h", *([0]*2205)))
+              z.writestr("offline/sounds/ak47_fire.wav", buf.getvalue())
+          print("wrote", zpath)
+          PYEOF
+          else
+            echo "Using repo-provided StreamingAssets.zip"
+          fi
+          ls -lh android/app/src/main/assets/
 
       - name: Download SDL2 (Android)
         run: |
           mkdir -p android/app/src/main/cpp/SDL2
-          # Download SDL2 release with Android project
           curl -L -o /tmp/SDL2.zip https://github.com/libsdl-org/SDL/releases/download/release-2.30.0/SDL2-2.30.0.zip
           unzip -q /tmp/SDL2.zip -d /tmp/SDL2
-          # Find and copy Android project files
-          SDL_DIR=$(find /tmp/SDL2 -name "SDL" -type d | grep android-project | head -1)
-          if [ -n "$SDL_DIR" ]; then
-            cp -r "$SDL_DIR"/* android/app/src/main/cpp/SDL2/
-            echo "Copied SDL2 from $SDL_DIR"
-          else
-            echo "WARNING: Could not find SDL android-project in release"
-          fi
+          SDL_DIR=$(find /tmp/SDL2 -type d -path "*android-project/app/jni/SDL" | head -1)
+          if [ -n "$SDL_DIR" ]; then cp -r "$SDL_DIR"/* android/app/src/main/cpp/SDL2/; echo "Copied SDL2 from $SDL_DIR"; else echo "WARNING: SDL2 android-project not found"; find /tmp/SDL2 -maxdepth 4 -type d | head -20; fi
 
       - name: Download SDL2_mixer (Android)
         run: |
           mkdir -p android/app/src/main/cpp/SDL2_mixer
           curl -L -o /tmp/SDL2_mixer.zip https://github.com/libsdl-org/SDL_mixer/releases/download/release-2.8.0/SDL2_mixer-2.8.0.zip
           unzip -q /tmp/SDL2_mixer.zip -d /tmp/SDL2_mixer
-          MIXER_DIR=$(find /tmp/SDL2_mixer -name "SDL2_mixer" -type d | grep android-project | head -1)
-          if [ -n "$MIXER_DIR" ]; then
-            cp -r "$MIXER_DIR"/* android/app/src/main/cpp/SDL2_mixer/
-            echo "Copied SDL2_mixer from $MIXER_DIR"
-          else
-            echo "WARNING: Could not find SDL2_mixer android-project in release"
-          fi
+          MIX_DIR=$(find /tmp/SDL2_mixer -type d -path "*android-project/app/jni/SDL2_mixer" | head -1)
+          if [ -n "$MIX_DIR" ]; then cp -r "$MIX_DIR"/* android/app/src/main/cpp/SDL2_mixer/; echo "Copied SDL2_mixer from $MIX_DIR"; else echo "WARNING: SDL2_mixer android-project not found"; fi
+
+      - name: Download SDL2_image (Android)
+        run: |
+          mkdir -p android/app/src/main/cpp/SDL2_image
+          curl -L -o /tmp/SDL2_image.zip https://github.com/libsdl-org/SDL_image/releases/download/release-2.8.2/SDL2_image-2.8.2.zip
+          unzip -q /tmp/SDL2_image.zip -d /tmp/SDL2_image
+          IMG_DIR=$(find /tmp/SDL2_image -type d -path "*android-project/app/jni/SDL2_image" | head -1)
+          if [ -n "$IMG_DIR" ]; then cp -r "$IMG_DIR"/* android/app/src/main/cpp/SDL2_image/; echo "Copied SDL2_image from $IMG_DIR"; else echo "WARNING: SDL2_image android-project not found"; fi
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew

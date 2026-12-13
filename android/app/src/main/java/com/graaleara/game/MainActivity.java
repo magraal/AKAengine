@@ -41,7 +41,18 @@ public class MainActivity extends SDLActivity {
             byte[] buf = new byte[8192];
             int count = 0;
             while ((entry = zis.getNextEntry()) != null) {
-                File entryFile = new File(destDir, entry.getName());
+                String entryName = entry.getName();
+                // The shipped StreamingAssets.zip nests everything under
+                // "offline/"; strip that prefix so the extracted layout is
+                // StreamingAssets/{fonts,levels,maps,sounds,...}.
+                if (entryName.startsWith("offline/")) {
+                    entryName = entryName.substring("offline/".length());
+                }
+                if (entryName.isEmpty()) {
+                    zis.closeEntry();
+                    continue;
+                }
+                File entryFile = new File(destDir, entryName);
                 
                 if (entry.isDirectory()) {
                     entryFile.mkdirs();

@@ -12,6 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # First, check for local prebuilt SDL2
 set(SDL2_LOCAL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/SDL2")
 set(SDL2_MIXER_LOCAL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/SDL2_mixer")
+set(SDL_IMAGE_LOCAL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/SDL2_image")
 
 if(EXISTS "${SDL2_LOCAL_DIR}/CMakeLists.txt")
     add_subdirectory("${SDL2_LOCAL_DIR}" EXCLUDE_FROM_ALL)
@@ -45,6 +46,30 @@ else()
     message(STATUS "Using find_package SDL2_mixer")
 endif()
 
+# SDL2_image (PNG/JPG/etc. decoding for LoadTextureAsset)
+if(EXISTS "${SDL_IMAGE_LOCAL_DIR}/CMakeLists.txt")
+    add_subdirectory("${SDL_IMAGE_LOCAL_DIR}" EXCLUDE_FROM_ALL)
+    message(STATUS "Using local SDL2_image from ${SDL_IMAGE_LOCAL_DIR}")
+elseif(EXISTS "${SDL_IMAGE_LOCAL_DIR}/include/SDL_image.h")
+    add_library(SDL2_image::SDL2_image SHARED IMPORTED)
+    set_target_properties(SDL2_image::SDL2_image PROPERTIES
+        IMPORTED_LOCATION "${SDL_IMAGE_LOCAL_DIR}/lib/${ANDROID_ABI}/libSDL2_image.so"
+        INTERFACE_INCLUDE_DIRECTORIES "${SDL_IMAGE_LOCAL_DIR}/include"
+    )
+    message(STATUS "Using local SDL2_image prebuilt from ${SDL_IMAGE_LOCAL_DIR}")
+else()
+    find_package(SDL2_image REQUIRED)
+    message(STATUS "Using find_package SDL2_image")
+endif()
+
+if(TARGET SDL2_image::SDL2_image)
+    set(SDL_IMAGE_TARGET SDL2_image::SDL2_image)
+elseif(TARGET SDL2_image)
+    set(SDL_IMAGE_TARGET SDL2_image)
+else()
+    set(SDL_IMAGE_TARGET SDL2_image)
+endif()
+
 add_library(graaleara SHARED
     main.cpp
     steam_stub.cpp
@@ -60,6 +85,7 @@ target_include_directories(graaleara PRIVATE
 target_link_libraries(graaleara PRIVATE
     SDL2::SDL2
     SDL2_mixer::SDL2_mixer
+    ${SDL_IMAGE_TARGET}
     android
     log
     m
