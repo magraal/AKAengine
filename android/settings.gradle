@@ -14,4 +14,3 @@ dependencyResolutionManagement {
 }
 rootProject.name = "GraalOnlineEra"
 include ':app'
-include ':sdl2'

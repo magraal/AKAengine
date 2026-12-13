@@ -44,17 +44,19 @@ jobs:
           if [ -n "$SDL_SRC" ] && [ -f "$SDL_SRC/CMakeLists.txt" ]; then
             # Copy SDL2 source for CMake build (includes include/ and src/)
             cp -r "$SDL_SRC"/* android/app/src/main/cpp/SDL2/
-            # Also copy the SDL2 module for Gradle (Java/Kotlin)
-            SDL_PROJECT=$(find /tmp/SDL2 -type d -path "*android-project" | head -1)
-            if [ -n "$SDL_PROJECT" ]; then
-              mkdir -p android/sdl2
-              cp -r "$SDL_PROJECT"/* android/sdl2/
-              echo "Copied SDL2 android-project to android/sdl2/"
-            fi
             echo "Copied SDL2 source to cpp/SDL2/"
           else
             echo "WARNING: SDL2 CMakeLists.txt not found"
             find /tmp/SDL2 -maxdepth 3 -type f -name "CMakeLists.txt" | head -5
+          fi
+          # Copy SDLActivity.java into our app's source tree (no module needed)
+          SDL_ACTIVITY=$(find /tmp/SDL2 -name "SDLActivity.java" | head -1)
+          if [ -n "$SDL_ACTIVITY" ]; then
+            mkdir -p android/app/src/main/java/org/libsdl/app
+            cp "$SDL_ACTIVITY" android/app/src/main/java/org/libsdl/app/
+            echo "Copied SDLActivity.java from $SDL_ACTIVITY"
+          else
+            echo "WARNING: SDLActivity.java not found"
           fi
 
       - name: Set up Gradle (use runner's pre-installed)
