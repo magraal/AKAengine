@@ -49,14 +49,17 @@ jobs:
             echo "WARNING: SDL2 CMakeLists.txt not found"
             find /tmp/SDL2 -maxdepth 3 -type f -name "CMakeLists.txt" | head -5
           fi
-          # Copy SDLActivity.java into our app's source tree (no module needed)
-          SDL_ACTIVITY=$(find /tmp/SDL2 -name "SDLActivity.java" | head -1)
-          if [ -n "$SDL_ACTIVITY" ]; then
+          # Copy all SDL2 Java files into our app's source tree (SDLActivity depends on
+          # SDLSurface, SDLGenericMotionListener_API12, HIDDeviceManager, etc.)
+          SDL_JAVA_DIR=$(find /tmp/SDL2 -type d -path "*android-project/app/src/main/java/org/libsdl/app" | head -1)
+          if [ -n "$SDL_JAVA_DIR" ]; then
             mkdir -p android/app/src/main/java/org/libsdl/app
-            cp "$SDL_ACTIVITY" android/app/src/main/java/org/libsdl/app/
-            echo "Copied SDLActivity.java from $SDL_ACTIVITY"
+            cp "$SDL_JAVA_DIR"/*.java android/app/src/main/java/org/libsdl/app/
+            echo "Copied SDL Java files from $SDL_JAVA_DIR"
+            ls android/app/src/main/java/org/libsdl/app/
           else
-            echo "WARNING: SDLActivity.java not found"
+            echo "WARNING: SDL Java dir not found"
+            find /tmp/SDL2 -name "SDLActivity.java" | head -3
           fi
 
       - name: Set up Gradle (use runner's pre-installed)
