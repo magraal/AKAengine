@@ -21,22 +21,16 @@ jobs:
           java-version: '17'
 
       - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          accept-android-sdk-licenses: true
+
+      - name: Install CMake
         run: |
-          # Use the pre-installed Android SDK on the runner
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> $GITHUB_ENV
-          # Accept licenses
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
-          # Verify NDK is available
-          ls $ANDROID_HOME/ndk/ 2>/dev/null || echo "No NDK installed"
-          # Set NDK path
-          NDK_PATH=$(ls -d $ANDROID_HOME/ndk/*/ 2>/dev/null | head -1)
-          if [ -n "$NDK_PATH" ]; then
-            echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
-            echo "NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
-            echo "Using NDK: $NDK_PATH"
-          fi
-          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake
+          cmake --version
 
       - name: Set up Gradle (use runner's pre-installed)
         run: |
