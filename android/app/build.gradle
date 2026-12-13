@@ -16,7 +16,7 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags "-std=c++17 -fexceptions -frtti"
-                arguments "-DANDROID_STL=c++_shared"
+                arguments "-DANDROID_STL=c++_shared -DSDL2MIXER_VENDORED=OFF -DSDL2IMAGE_VENDORED=OFF"
             }
         }
         ndk {
