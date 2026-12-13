@@ -73,11 +73,20 @@ jobs:
 
       - name: Download SDL2 (Android)
         run: |
-          mkdir -p android/app/src/main/cpp/SDL2
+          mkdir -p android/sdl2 android/app/src/main/cpp/SDL2
           curl -L -o /tmp/SDL2.zip https://github.com/libsdl-org/SDL/releases/download/release-2.30.0/SDL2-2.30.0.zip
           unzip -q /tmp/SDL2.zip -d /tmp/SDL2
-          SDL_DIR=$(find /tmp/SDL2 -type d -path "*android-project/app/jni/SDL" | head -1)
-          if [ -n "$SDL_DIR" ]; then cp -r "$SDL_DIR"/* android/app/src/main/cpp/SDL2/; echo "Copied SDL2 from $SDL_DIR"; else echo "WARNING: SDL2 android-project not found"; find /tmp/SDL2 -maxdepth 4 -type d | head -20; fi
+          SDL_PROJECT=$(find /tmp/SDL2 -type d -path "*android-project" | head -1)
+          if [ -n "$SDL_PROJECT" ]; then
+            # Copy full android-project for the Gradle module (Java/Kotlin)
+            cp -r "$SDL_PROJECT"/* android/sdl2/
+            # Copy JNI libraries for CMake linking
+            cp -r "$SDL_PROJECT/app/jni/SDL"/* android/app/src/main/cpp/SDL2/
+            echo "Copied SDL2 android-project to android/sdl2/ and JNI to cpp/SDL2/"
+          else
+            echo "WARNING: SDL2 android-project not found"
+            find /tmp/SDL2 -maxdepth 4 -type d | head -20
+          fi
 
       - name: Download SDL2_mixer (Android)
         run: |
