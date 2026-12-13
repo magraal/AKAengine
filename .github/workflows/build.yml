@@ -29,20 +29,17 @@ jobs:
           packages: platform-tools platforms;android-34 build-tools;34.0.0
           accept-android-sdk-licenses: true
 
-      - name: Set up Gradle (use SDKMAN if needed)
+      - name: Set up Gradle (use runner's pre-installed)
         run: |
           # Use the Gradle version pre-installed on the runner
-          gradle --version || {
-            echo "Gradle not found, installing via SDKMAN..."
-            curl -s "https://get.sdkman.io" | bash
-            source "$HOME/.sdkman/bin/sdkman-init.sh"
-            sdk install gradle 8.2.2
-          }
           gradle --version
+          GRADLE_VERSION=$(gradle --version | head -1 | awk '{print $2}')
+          echo "Using Gradle $GRADLE_VERSION"
+          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
 
       - name: Generate Gradle Wrapper
         working-directory: android
-        run: gradle wrapper --gradle-version 8.2.2
+        run: gradle wrapper --gradle-version "$GRADLE_VERSION"
 
       - name: Prepare StreamingAssets.zip
         run: |
