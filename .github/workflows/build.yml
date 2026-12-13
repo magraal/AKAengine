@@ -33,13 +33,10 @@ jobs:
         run: |
           # Use the Gradle version pre-installed on the runner
           gradle --version
-          GRADLE_VERSION=$(gradle --version | head -1 | awk '{print $2}')
-          echo "Using Gradle $GRADLE_VERSION"
-          echo "GRADLE_VERSION=$GRADLE_VERSION" >> "$GITHUB_ENV"
 
       - name: Generate Gradle Wrapper
         working-directory: android
-        run: gradle wrapper --gradle-version "$GRADLE_VERSION"
+        run: gradle wrapper
 
       - name: Prepare StreamingAssets.zip
         run: |
