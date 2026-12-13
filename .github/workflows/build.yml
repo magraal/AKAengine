@@ -34,21 +34,27 @@ jobs:
           # Use the Gradle version pre-installed on the runner
           gradle --version
 
-      - name: Download SDL2 (Android) - must be before wrapper generation for module
+      - name: Download SDL2 (Android)
         run: |
-          mkdir -p android/sdl2 android/app/src/main/cpp/SDL2
+          mkdir -p android/app/src/main/cpp/SDL2
           curl -L -o /tmp/SDL2.zip https://github.com/libsdl-org/SDL/releases/download/release-2.30.0/SDL2-2.30.0.zip
           unzip -q /tmp/SDL2.zip -d /tmp/SDL2
-          SDL_PROJECT=$(find /tmp/SDL2 -type d -path "*android-project" | head -1)
-          if [ -n "$SDL_PROJECT" ]; then
-            # Copy full android-project for the Gradle module (Java/Kotlin)
-            cp -r "$SDL_PROJECT"/* android/sdl2/
-            # Copy JNI libraries for CMake linking
-            cp -r "$SDL_PROJECT/app/jni/SDL"/* android/app/src/main/cpp/SDL2/
-            echo "Copied SDL2 android-project to android/sdl2/ and JNI to cpp/SDL2/"
+          SDL_SRC=$(find /tmp/SDL2 -name "CMakeLists.txt" -path "*SDL2*" | head -1)
+          SDL_SRC=$(dirname "$SDL_SRC")
+          if [ -n "$SDL_SRC" ] && [ -f "$SDL_SRC/CMakeLists.txt" ]; then
+            # Copy SDL2 source for CMake build (includes include/ and src/)
+            cp -r "$SDL_SRC"/* android/app/src/main/cpp/SDL2/
+            # Also copy the SDL2 module for Gradle (Java/Kotlin)
+            SDL_PROJECT=$(find /tmp/SDL2 -type d -path "*android-project" | head -1)
+            if [ -n "$SDL_PROJECT" ]; then
+              mkdir -p android/sdl2
+              cp -r "$SDL_PROJECT"/* android/sdl2/
+              echo "Copied SDL2 android-project to android/sdl2/"
+            fi
+            echo "Copied SDL2 source to cpp/SDL2/"
           else
-            echo "WARNING: SDL2 android-project not found"
-            find /tmp/SDL2 -maxdepth 4 -type d | head -20
+            echo "WARNING: SDL2 CMakeLists.txt not found"
+            find /tmp/SDL2 -maxdepth 3 -type f -name "CMakeLists.txt" | head -5
           fi
 
       - name: Set up Gradle (use runner's pre-installed)
@@ -98,16 +104,30 @@ jobs:
           mkdir -p android/app/src/main/cpp/SDL2_mixer
           curl -L -o /tmp/SDL2_mixer.zip https://github.com/libsdl-org/SDL_mixer/releases/download/release-2.8.0/SDL2_mixer-2.8.0.zip
           unzip -q /tmp/SDL2_mixer.zip -d /tmp/SDL2_mixer
-          MIX_DIR=$(find /tmp/SDL2_mixer -type d -path "*android-project/app/jni/SDL2_mixer" | head -1)
-          if [ -n "$MIX_DIR" ]; then cp -r "$MIX_DIR"/* android/app/src/main/cpp/SDL2_mixer/; echo "Copied SDL2_mixer from $MIX_DIR"; else echo "WARNING: SDL2_mixer android-project not found"; fi
+          MIX_SRC=$(find /tmp/SDL2_mixer -name "CMakeLists.txt" -path "*SDL2_mixer*" | head -1)
+          MIX_SRC=$(dirname "$MIX_SRC")
+          if [ -n "$MIX_SRC" ] && [ -f "$MIX_SRC/CMakeLists.txt" ]; then
+            cp -r "$MIX_SRC"/* android/app/src/main/cpp/SDL2_mixer/
+            echo "Copied SDL2_mixer source to cpp/SDL2_mixer/"
+          else
+            echo "WARNING: SDL2_mixer CMakeLists.txt not found"
+            find /tmp/SDL2_mixer -maxdepth 3 -type f -name "CMakeLists.txt" | head -5
+          fi
 
       - name: Download SDL2_image (Android)
         run: |
           mkdir -p android/app/src/main/cpp/SDL2_image
           curl -L -o /tmp/SDL2_image.zip https://github.com/libsdl-org/SDL_image/releases/download/release-2.8.2/SDL2_image-2.8.2.zip
           unzip -q /tmp/SDL2_image.zip -d /tmp/SDL2_image
-          IMG_DIR=$(find /tmp/SDL2_image -type d -path "*android-project/app/jni/SDL2_image" | head -1)
-          if [ -n "$IMG_DIR" ]; then cp -r "$IMG_DIR"/* android/app/src/main/cpp/SDL2_image/; echo "Copied SDL2_image from $IMG_DIR"; else echo "WARNING: SDL2_image android-project not found"; fi
+          IMG_SRC=$(find /tmp/SDL2_image -name "CMakeLists.txt" -path "*SDL2_image*" | head -1)
+          IMG_SRC=$(dirname "$IMG_SRC")
+          if [ -n "$IMG_SRC" ] && [ -f "$IMG_SRC/CMakeLists.txt" ]; then
+            cp -r "$IMG_SRC"/* android/app/src/main/cpp/SDL2_image/
+            echo "Copied SDL2_image source to cpp/SDL2_image/"
+          else
+            echo "WARNING: SDL2_image CMakeLists.txt not found"
+            find /tmp/SDL2_image -maxdepth 3 -type f -name "CMakeLists.txt" | head -5
+          fi
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
