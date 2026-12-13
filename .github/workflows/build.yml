@@ -1,0 +1,74 @@
+name: Build Android Debug APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK and CMake
+        run: |
+          sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "build-tools;34.0.0"
+
+      - name: Generate Gradle Wrapper
+        working-directory: android
+        run: |
+          gradle wrapper --gradle-version 8.2.2
+
+      - name: Download SDL2 (Android)
+        run: |
+          mkdir -p android/app/src/main/cpp/SDL2
+          # Download SDL2 release with Android project
+          curl -L -o /tmp/SDL2.zip https://github.com/libsdl-org/SDL/releases/download/release-2.30.0/SDL2-2.30.0.zip
+          unzip -q /tmp/SDL2.zip -d /tmp/SDL2
+          # Find and copy Android project files
+          SDL_DIR=$(find /tmp/SDL2 -name "SDL" -type d | grep android-project | head -1)
+          if [ -n "$SDL_DIR" ]; then
+            cp -r "$SDL_DIR"/* android/app/src/main/cpp/SDL2/
+            echo "Copied SDL2 from $SDL_DIR"
+          else
+            echo "WARNING: Could not find SDL android-project in release"
+          fi
+
+      - name: Download SDL2_mixer (Android)
+        run: |
+          mkdir -p android/app/src/main/cpp/SDL2_mixer
+          curl -L -o /tmp/SDL2_mixer.zip https://github.com/libsdl-org/SDL_mixer/releases/download/release-2.8.0/SDL2_mixer-2.8.0.zip
+          unzip -q /tmp/SDL2_mixer.zip -d /tmp/SDL2_mixer
+          MIXER_DIR=$(find /tmp/SDL2_mixer -name "SDL2_mixer" -type d | grep android-project | head -1)
+          if [ -n "$MIXER_DIR" ]; then
+            cp -r "$MIXER_DIR"/* android/app/src/main/cpp/SDL2_mixer/
+            echo "Copied SDL2_mixer from $MIXER_DIR"
+          else
+            echo "WARNING: Could not find SDL2_mixer android-project in release"
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x android/gradlew
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: graalonline-era-debug
+          path: android/app/build/outputs/apk/debug/*.apk

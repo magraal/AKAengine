@@ -1,0 +1,25 @@
+# Local recon / proprietary game dumps (do not publish)
+.harness/
+Graalonline Era/
+GraalonlineEra/
+GraalonlineEraExtract/
+
+# Real game assets: keep locally for device builds, do not publish.
+# CI generates a small placeholder StreamingAssets.zip when this is absent.
+android/app/src/main/assets/StreamingAssets.zip
+
+# Android / Gradle build outputs
+.gradle/
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS / misc
+.DS_Store
+Thumbs.db
